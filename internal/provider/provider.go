@@ -22,6 +22,7 @@ import (
 	"github.com/itglobalcom/terraform-provider-vcp/internal/services/isolated_network"
 	"github.com/itglobalcom/terraform-provider-vcp/internal/services/llm"
 	"github.com/itglobalcom/terraform-provider-vcp/internal/services/metadata"
+	public_network "github.com/itglobalcom/terraform-provider-vcp/internal/services/public_network"
 	vstack_server "github.com/itglobalcom/terraform-provider-vcp/internal/services/server"
 	server_backup "github.com/itglobalcom/terraform-provider-vcp/internal/services/server_backup"
 	server_attachment "github.com/itglobalcom/terraform-provider-vcp/internal/services/server_network_attachment"
@@ -218,6 +219,7 @@ func (p *CloudProvider) Configure(ctx context.Context, req provider.ConfigureReq
 func (p *CloudProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		isolated_network.NewNetworkResource,
+		public_network.NewResource,
 		ssh_key.NewSSHKeyResource,
 		affinity.NewAffinityGroupResource,
 		vstack_server.NewServerResource,
