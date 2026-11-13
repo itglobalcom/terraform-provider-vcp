@@ -3,13 +3,13 @@
 page_title: "vcp_server_network_attachment Resource - vcp"
 subcategory: ""
 description: |-
-  Attaches a server to a network of the project: an isolated network (vcp_network) or a public network issued from the location pool (vcp_vstack_public_network). The interface gets one address, or several with ip_addresses.
+  Attaches a server to a network of the project: an isolated network (vcp_network) or a public network issued from the location pool (vcp_public_network). The interface gets one address, or several with ip_addresses.
   ~> Changing server_id, network_id or ip_address replaces the interface. A change of ip_addresses is applied in place where the location reports multiple_ips (see vcp_locations) and replaces the interface elsewhere.
 ---
 
 # vcp_server_network_attachment (Resource)
 
-Attaches a server to a network of the project: an isolated network (`vcp_network`) or a public network issued from the location pool (`vcp_vstack_public_network`). The interface gets one address, or several with `ip_addresses`.
+Attaches a server to a network of the project: an isolated network (`vcp_network`) or a public network issued from the location pool (`vcp_public_network`). The interface gets one address, or several with `ip_addresses`.
 
 ~> Changing `server_id`, `network_id` or `ip_address` replaces the interface. A change of `ip_addresses` is applied in place where the location reports `multiple_ips` (see `vcp_locations`) and replaces the interface elsewhere.
 

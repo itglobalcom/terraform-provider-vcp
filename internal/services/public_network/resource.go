@@ -1,4 +1,4 @@
-// Package public_network implements the vcp_vstack_public_network resource: a
+// Package public_network implements the vcp_public_network resource: a
 // network of public addresses issued to the project from the location pool.
 package public_network
 
@@ -30,7 +30,7 @@ var (
 	_ resource.ResourceWithImportState = &publicNetworkResource{}
 )
 
-// NewResource returns the vcp_vstack_public_network resource.
+// NewResource returns the vcp_public_network resource.
 func NewResource() resource.Resource {
 	return &publicNetworkResource{}
 }
@@ -39,7 +39,7 @@ type publicNetworkResource struct {
 	client *sdk.CloudClient
 }
 
-// publicNetworkModel — model of the vcp_vstack_public_network resource.
+// publicNetworkModel — model of the vcp_public_network resource.
 type publicNetworkModel struct {
 	ID            types.String `tfsdk:"id"`
 	Name          types.String `tfsdk:"name"`
@@ -57,7 +57,7 @@ type publicNetworkModel struct {
 }
 
 func (r *publicNetworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_vstack_public_network"
+	resp.TypeName = req.ProviderTypeName + "_public_network"
 }
 
 func (r *publicNetworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
