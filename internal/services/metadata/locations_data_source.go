@@ -26,15 +26,24 @@ type locationsDataSource struct {
 }
 
 type locationModel struct {
-	ID                     types.String `tfsdk:"id"`
-	SystemVolumeMin        types.Int64  `tfsdk:"system_volume_min"`
-	AdditionalVolumeMin    types.Int64  `tfsdk:"additional_volume_min"`
-	VolumeMax              types.Int64  `tfsdk:"volume_max"`
-	WindowsSystemVolumeMin types.Int64  `tfsdk:"windows_system_volume_min"`
-	BandwidthMin           types.Int64  `tfsdk:"bandwidth_min"`
-	BandwidthMax           types.Int64  `tfsdk:"bandwidth_max"`
-	CPUQuantityOptions     types.List   `tfsdk:"cpu_quantity_options"`
-	RAMSizeOptions         types.List   `tfsdk:"ram_size_options"`
+	ID                     types.String             `tfsdk:"id"`
+	SystemVolumeMin        types.Int64              `tfsdk:"system_volume_min"`
+	AdditionalVolumeMin    types.Int64              `tfsdk:"additional_volume_min"`
+	VolumeMax              types.Int64              `tfsdk:"volume_max"`
+	WindowsSystemVolumeMin types.Int64              `tfsdk:"windows_system_volume_min"`
+	BandwidthMin           types.Int64              `tfsdk:"bandwidth_min"`
+	BandwidthMax           types.Int64              `tfsdk:"bandwidth_max"`
+	CPUQuantityOptions     types.List               `tfsdk:"cpu_quantity_options"`
+	RAMSizeOptions         types.List               `tfsdk:"ram_size_options"`
+	MultipleIPs            types.Bool               `tfsdk:"multiple_ips"`
+	MaxIPv4PerNIC          types.Int64              `tfsdk:"max_ipv4_per_nic"`
+	PublicNetworkPool      []publicNetworkPoolModel `tfsdk:"public_network_pool"`
+}
+
+type publicNetworkPoolModel struct {
+	PrefixLength  types.Int64 `tfsdk:"prefix_length"`
+	ClusterTypeID types.Int64 `tfsdk:"cluster_type_id"`
+	Free          types.Int64 `tfsdk:"free"`
 }
 
 type locationsListModel struct {
@@ -62,6 +71,26 @@ func (d *locationsDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 						"bandwidth_max":             schema.Int64Attribute{Computed: true},
 						"cpu_quantity_options":      schema.ListAttribute{ElementType: types.Int64Type, Computed: true},
 						"ram_size_options":          schema.ListAttribute{ElementType: types.Int64Type, Computed: true},
+						"multiple_ips": schema.BoolAttribute{
+							Computed: true,
+							Description: "Whether a network interface in the location can hold more than one IPv4 address " +
+								"and change its addresses in place.",
+						},
+						"max_ipv4_per_nic": schema.Int64Attribute{
+							Computed:    true,
+							Description: "Maximum number of IPv4 addresses of one network interface in the location.",
+						},
+						"public_network_pool": schema.ListNestedAttribute{
+							Computed:    true,
+							Description: "Free public networks of the location pool that the project can be issued, by prefix length and cluster type.",
+							NestedObject: schema.NestedAttributeObject{
+								Attributes: map[string]schema.Attribute{
+									"prefix_length":   schema.Int64Attribute{Computed: true, Description: "Prefix length of the network."},
+									"cluster_type_id": schema.Int64Attribute{Computed: true, Description: "Cluster type ID."},
+									"free":            schema.Int64Attribute{Computed: true, Description: "Number of free networks."},
+								},
+							},
+						},
 					},
 				},
 			},
@@ -102,6 +131,16 @@ func (d *locationsDataSource) Read(ctx context.Context, _ datasource.ReadRequest
 			BandwidthMax:           types.Int64Value(int64(l.BandwidthMax)),
 			CPUQuantityOptions:     types.ListValueMust(types.Int64Type, toInt64AttrVals(l.CPUQuantityOptions)),
 			RAMSizeOptions:         types.ListValueMust(types.Int64Type, toInt64AttrVals(l.RAMSizeOptions)),
+			MultipleIPs:            types.BoolValue(l.MultipleIPs),
+			MaxIPv4PerNIC:          types.Int64Value(int64(l.MaxIPv4PerNIC)),
+			PublicNetworkPool:      make([]publicNetworkPoolModel, 0, len(l.PublicNetworkPool)),
+		}
+		for _, p := range l.PublicNetworkPool {
+			lm.PublicNetworkPool = append(lm.PublicNetworkPool, publicNetworkPoolModel{
+				PrefixLength:  types.Int64Value(int64(p.PrefixLength)),
+				ClusterTypeID: types.Int64Value(int64(p.ClusterTypeID)),
+				Free:          types.Int64Value(int64(p.Free)),
+			})
 		}
 		state.Locations = append(state.Locations, lm)
 	}
