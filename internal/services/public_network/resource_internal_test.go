@@ -138,6 +138,11 @@ func TestCreate_IssuesFromThePool(t *testing.T) {
 		if !got.ClusterTypeID.IsNull() {
 			t.Errorf("cluster_type_id = %v, want null", got.ClusterTypeID)
 		}
+		// Without tags there is nothing to read back: the network from the
+		// issue is the state, and a second read could only add a failure.
+		if n := api.count("GET networks/public/pn-1"); n != 1 {
+			t.Errorf("the network was read %d times, want once after the issue", n)
+		}
 	})
 
 	// A failed tag must not lose the issued network from the state: the next

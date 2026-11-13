@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -54,6 +55,22 @@ func publicNIC(id, bandwidth int, values ...string) map[string]any {
 func TestModifyPlan_IPAddressCount(t *testing.T) {
 	s := resourceSchema(t)
 	state := interfaceWith(50, "203.0.113.10")
+
+	// Create and destroy have no state or no plan to compare: ModifyPlan must
+	// leave them alone, reading the missing side would fail every create.
+	t.Run("create and destroy — untouched", func(t *testing.T) {
+		create := interfaceWith(50, "203.0.113.10")
+		for name, req := range map[string]resource.ModifyPlanRequest{
+			"create":  {Config: configOf(t, s, create), Plan: planOf(t, s, create), State: emptyState(s)},
+			"destroy": {Config: tfsdk.Config{Schema: s, Raw: emptyState(s).Raw}, Plan: tfsdk.Plan{Schema: s, Raw: emptyState(s).Raw}, State: stateOf(t, s, state)},
+		} {
+			resp := resource.ModifyPlanResponse{Plan: req.Plan}
+			configuredResource(t, nil).ModifyPlan(context.Background(), req, &resp)
+			if resp.Diagnostics.HasError() || !resp.Plan.Raw.Equal(req.Plan.Raw) {
+				t.Errorf("%s: diags %v, plan changed %v", name, resp.Diagnostics, !resp.Plan.Raw.Equal(req.Plan.Raw))
+			}
+		}
+	})
 
 	for _, c := range []struct {
 		name        string
@@ -206,5 +223,28 @@ func TestCreate_IPAddressCount(t *testing.T) {
 				t.Errorf("state count %v, addresses %v; want %d and %v", got.IPAddressCount, got.IPAddresses, len(c.reported), c.reported)
 			}
 		})
+	}
+}
+
+// TestRead_OldPlatformAddress: a platform released before the interface could
+// hold several addresses leaves ip_addresses out; the one address must still
+// be the list and the count must be one, or the next plan would order a change
+// of ip_address_count from 0.
+func TestRead_OldPlatformAddress(t *testing.T) {
+	api := newFakeAPI(t)
+	nic := publicNIC(12, 50, "203.0.113.10")
+	delete(nic, "ip_addresses")
+	api.onJSON("GET servers/srv-1/nics/12", map[string]any{"nic": nic})
+
+	s := resourceSchema(t)
+	resp := resource.ReadResponse{State: stateOf(t, s, interfaceWith(50, "203.0.113.10"))}
+	configuredResource(t, api).Read(context.Background(), resource.ReadRequest{State: resp.State}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("Read failed: %v", resp.Diagnostics)
+	}
+	var got publicInterfaceModel
+	readModel(t, resp.State, &got)
+	if !got.IPAddresses.Equal(addresses("203.0.113.10")) || got.IPAddressCount.ValueInt64() != 1 {
+		t.Errorf("ip_addresses %v, ip_address_count %v; want [203.0.113.10], 1", got.IPAddresses, got.IPAddressCount)
 	}
 }

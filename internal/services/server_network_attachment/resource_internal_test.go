@@ -181,6 +181,25 @@ func TestModifyPlan_IPAddressesInPlaceOrReplace(t *testing.T) {
 		}
 	})
 
+	// A first element null (an unset variable in the list) is not an address
+	// yet: ip_address must stay unknown, a null would promise an interface
+	// without its first address and the apply would fail as inconsistent.
+	t.Run("multiple_ips — first address null, ip_address unknown", func(t *testing.T) {
+		api := newFakeAPI(t)
+		withLocations(api, true)
+
+		list := types.ListValueMust(types.StringType, []attr.Value{types.StringNull(), types.StringValue("10.0.0.8")})
+		resp := modifyPlan(t, api, stateWith("10.0.0.5"), configWith(list))
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("ModifyPlan failed: %v", resp.Diagnostics)
+		}
+		var planned types.String
+		resp.Plan.GetAttribute(context.Background(), path.Root("ip_address"), &planned)
+		if !planned.IsUnknown() {
+			t.Errorf("planned ip_address = %v, want unknown", planned)
+		}
+	})
+
 	t.Run("location of the server not listed — the plan fails", func(t *testing.T) {
 		api := newFakeAPI(t)
 		withLocations(api, true)
