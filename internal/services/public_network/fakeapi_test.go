@@ -197,11 +197,6 @@ func planOf(t *testing.T, s rsschema.Schema, model any) tfsdk.Plan {
 	return tfsdk.Plan{Schema: s, Raw: stateOf(t, s, model).Raw}
 }
 
-func configOf(t *testing.T, s rsschema.Schema, model any) tfsdk.Config {
-	t.Helper()
-	return tfsdk.Config{Schema: s, Raw: stateOf(t, s, model).Raw}
-}
-
 func emptyState(s rsschema.Schema) tfsdk.State {
 	return tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
 }

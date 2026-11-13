@@ -113,17 +113,6 @@ func (a *fakeAPI) calls() []string {
 	return append([]string(nil), a.requests...)
 }
 
-// count returns how many recorded calls are exactly the given one.
-func (a *fakeAPI) count(call string) int {
-	n := 0
-	for _, c := range a.calls() {
-		if c == call {
-			n++
-		}
-	}
-	return n
-}
-
 // bodyOf decodes the body of the only call that is exactly the given one.
 func (a *fakeAPI) bodyOf(t *testing.T, call string) map[string]any {
 	t.Helper()
