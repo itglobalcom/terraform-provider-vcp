@@ -3,12 +3,12 @@
 page_title: "vcp_server_public_interface Resource - vcp"
 subcategory: ""
 description: |-
-  Manages a server's external (public) network interface. Changing server_id forces a new resource; bandwidth_mbps is updated in place.
+  Manages a server's external (public) network interface. Changing server_id forces a new resource; bandwidth_mbps and ip_address_count are updated in place.
 ---
 
 # vcp_server_public_interface (Resource)
 
-Manages a server's external (public) network interface. Changing `server_id` forces a new resource; `bandwidth_mbps` is updated in place.
+Manages a server's external (public) network interface. Changing `server_id` forces a new resource; `bandwidth_mbps` and `ip_address_count` are updated in place.
 
 ## Example Usage
 
@@ -28,11 +28,16 @@ resource "vcp_server_public_interface" "example" {
 - `bandwidth_mbps` (Number) Uplink bandwidth in Mbps (must be a multiple of 10).
 - `server_id` (String) ID of the server this interface belongs to. Changing this forces a new resource.
 
+### Optional
+
+- `ip_address_count` (Number) Number of public IP addresses of the interface, at most `max_ipv4_per_nic` of the location (see `vcp_locations`). One if not specified. More than one needs a location that reports `multiple_ips`.
+
 ### Read-Only
 
 - `gateway` (String) Gateway address (computed).
 - `id` (Number) NIC ID.
-- `ip_address` (String) Public IP address (computed).
+- `ip_address` (String) Public IP address, the first of `ip_addresses` (computed).
+- `ip_addresses` (List of String) Every public IP address of the interface, the first one equal to `ip_address` (computed).
 - `mac` (String) MAC address (computed).
 - `mask` (Number) Network mask (computed).
 
