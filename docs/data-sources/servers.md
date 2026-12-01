@@ -50,7 +50,8 @@ Read-Only:
 Read-Only:
 
 - `id` (Number) NIC ID.
-- `ip_address` (String) IP address.
+- `ip_address` (String) IP address, the first of `ip_addresses`.
+- `ip_addresses` (List of String) Every IP address of the interface, the first one equal to `ip_address`. Empty where the platform does not report the list.
 - `mac` (String) MAC address.
 - `network_id` (String) Connected network ID.
 

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -49,5 +51,39 @@ func TestMultipleOf(t *testing.T) {
 	// The description is user-facing (shown in docs and errors).
 	if d := v.Description(context.Background()); d != "value must be a multiple of 10" {
 		t.Errorf("unexpected description: %q", d)
+	}
+}
+
+// TestIPAddressCountAtLeastOne: an interface holds at least one address, so
+// zero is refused at plan time instead of by the API mid-apply; null and
+// unknown (not configured, or known only at apply) pass.
+func TestIPAddressCountAtLeastOne(t *testing.T) {
+	var resp resource.SchemaResponse
+	NewResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	count, ok := resp.Schema.Attributes["ip_address_count"].(schema.Int64Attribute)
+	if !ok {
+		t.Fatal(`schema has no "ip_address_count" Int64 attribute`)
+	}
+
+	for _, c := range []struct {
+		value   types.Int64
+		wantErr bool
+	}{
+		{types.Int64Value(0), true},
+		{types.Int64Value(-1), true},
+		{types.Int64Value(1), false},
+		{types.Int64Value(4), false},
+		{types.Int64Null(), false},
+		{types.Int64Unknown(), false},
+	} {
+		hasErr := false
+		for _, v := range count.Validators {
+			vr := &validator.Int64Response{}
+			v.ValidateInt64(context.Background(), validator.Int64Request{Path: path.Root("ip_address_count"), ConfigValue: c.value}, vr)
+			hasErr = hasErr || vr.Diagnostics.HasError()
+		}
+		if hasErr != c.wantErr {
+			t.Errorf("ip_address_count %v → error %v, want %v", c.value, hasErr, c.wantErr)
+		}
 	}
 }

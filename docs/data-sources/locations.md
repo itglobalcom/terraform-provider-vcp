@@ -34,7 +34,19 @@ Read-Only:
 - `bandwidth_min` (Number)
 - `cpu_quantity_options` (List of Number)
 - `id` (String)
+- `max_ipv4_per_nic` (Number) Maximum number of IPv4 addresses of one network interface in the location.
+- `multiple_ips` (Boolean) Whether a network interface in the location can hold more than one IPv4 address and change its addresses in place.
+- `public_network_pool` (Attributes List) Free public networks of the location pool that the project can be issued, by prefix length and cluster type. (see [below for nested schema](#nestedatt--locations--public_network_pool))
 - `ram_size_options` (List of Number)
 - `system_volume_min` (Number)
 - `volume_max` (Number)
 - `windows_system_volume_min` (Number)
+
+<a id="nestedatt--locations--public_network_pool"></a>
+### Nested Schema for `locations.public_network_pool`
+
+Read-Only:
+
+- `cluster_type_id` (Number) Cluster type ID.
+- `free` (Number) Number of free networks.
+- `prefix_length` (Number) Prefix length of the network.

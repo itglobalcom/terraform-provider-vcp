@@ -2,10 +2,14 @@ package vstack_server
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -14,6 +18,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+
+	sdk "github.com/itglobalcom/vstack-cloud-panel-sdk"
 )
 
 // TestServerResourceSchema_TagsIsSet guards against a regression: `tags` must
@@ -104,6 +110,68 @@ func TestServerResourceSchema_Applications(t *testing.T) {
 		if name != "id" && name != "state" && name != "outcome_reason" && name != "llm_key_id" {
 			t.Errorf("application_installations carries %q: the application sign-in is not kept in state", name)
 		}
+	}
+}
+
+// TestServerDataSource_NICAddresses reads vcp_server against a fake server
+// card: nics[].ip_addresses carries every address in the order of the API, the
+// first equal to ip_address, and is an empty list — not null — where the API
+// leaves it out, so a config indexing or measuring it does not fail. The
+// schema of nics and the model must agree, or the state cannot be set.
+func TestServerDataSource_NICAddresses(t *testing.T) {
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/servers/srv-1" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"server":{"id":"srv-1","location_id":"dc-1","state":"Active","nics":[
+			{"id":11,"network_id":"net-1","ip_address":"10.0.0.7","ip_addresses":["10.0.0.7","10.0.0.8"],"mac":"aa"},
+			{"id":12,"network_id":"net-2","ip_address":"10.1.0.5","mac":"bb"}]}}`))
+	}))
+	t.Cleanup(srv.Close)
+	config, err := sdk.NewConfig("test-token", srv.URL)
+	if err != nil {
+		t.Fatalf("building the SDK config: %v", err)
+	}
+	client, err := sdk.NewClient(config)
+	if err != nil {
+		t.Fatalf("building the SDK client: %v", err)
+	}
+
+	ds := NewServerDataSource().(*serverDataSource)
+	var configureResp datasource.ConfigureResponse
+	ds.Configure(ctx, datasource.ConfigureRequest{ProviderData: client}, &configureResp)
+	var schemaResp datasource.SchemaResponse
+	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
+	s := schemaResp.Schema
+	objectType := s.Type().TerraformType(ctx).(tftypes.Object)
+	values := map[string]tftypes.Value{}
+	for name, typ := range objectType.AttributeTypes {
+		values[name] = tftypes.NewValue(typ, nil)
+	}
+	values["id"] = tftypes.NewValue(tftypes.String, "srv-1")
+
+	resp := datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(objectType, nil)}}
+	ds.Read(ctx, datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: tftypes.NewValue(objectType, values)}}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("reading the data source: %v", resp.Diagnostics)
+	}
+	var got serverDataModel
+	if diags := resp.State.Get(ctx, &got); diags.HasError() {
+		t.Fatalf("reading the state back: %v", diags)
+	}
+
+	if len(got.NICs) != 2 {
+		t.Fatalf("got %d NICs, want 2", len(got.NICs))
+	}
+	want := types.ListValueMust(types.StringType, []attr.Value{types.StringValue("10.0.0.7"), types.StringValue("10.0.0.8")})
+	if !got.NICs[0].IPAddresses.Equal(want) {
+		t.Errorf("nics[0].ip_addresses = %v, want %v", got.NICs[0].IPAddresses, want)
+	}
+	if empty := got.NICs[1].IPAddresses; empty.IsNull() || len(empty.Elements()) != 0 {
+		t.Errorf("nics[1].ip_addresses = %v, want an empty list", empty)
 	}
 }
 

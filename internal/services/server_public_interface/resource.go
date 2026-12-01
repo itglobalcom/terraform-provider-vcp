@@ -10,10 +10,12 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -29,6 +31,7 @@ var (
 	_ resource.Resource                = &publicInterfaceResource{}
 	_ resource.ResourceWithConfigure   = &publicInterfaceResource{}
 	_ resource.ResourceWithImportState = &publicInterfaceResource{}
+	_ resource.ResourceWithModifyPlan  = &publicInterfaceResource{}
 )
 
 func NewResource() resource.Resource {
@@ -41,13 +44,15 @@ type publicInterfaceResource struct {
 
 // publicInterfaceModel — model of the vcp_server_public_interface resource.
 type publicInterfaceModel struct {
-	ID            types.Int64  `tfsdk:"id"`
-	ServerID      types.String `tfsdk:"server_id"`
-	BandwidthMbps types.Int64  `tfsdk:"bandwidth_mbps"`
-	IPAddress     types.String `tfsdk:"ip_address"`
-	MAC           types.String `tfsdk:"mac"`
-	Mask          types.Int64  `tfsdk:"mask"`
-	Gateway       types.String `tfsdk:"gateway"`
+	ID             types.Int64  `tfsdk:"id"`
+	ServerID       types.String `tfsdk:"server_id"`
+	BandwidthMbps  types.Int64  `tfsdk:"bandwidth_mbps"`
+	IPAddressCount types.Int64  `tfsdk:"ip_address_count"`
+	IPAddress      types.String `tfsdk:"ip_address"`
+	IPAddresses    types.List   `tfsdk:"ip_addresses"`
+	MAC            types.String `tfsdk:"mac"`
+	Mask           types.Int64  `tfsdk:"mask"`
+	Gateway        types.String `tfsdk:"gateway"`
 }
 
 func (r *publicInterfaceResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -57,7 +62,7 @@ func (r *publicInterfaceResource) Metadata(_ context.Context, req resource.Metad
 func (r *publicInterfaceResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a server's external (public) network interface. " +
-			"Changing `server_id` forces a new resource; `bandwidth_mbps` is updated in place.",
+			"Changing `server_id` forces a new resource; `bandwidth_mbps` and `ip_address_count` are updated in place.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.Int64Attribute{
 				MarkdownDescription: "NIC ID.",
@@ -74,10 +79,25 @@ func (r *publicInterfaceResource) Schema(ctx context.Context, _ resource.SchemaR
 				Required:            true,
 				Validators:          []validator.Int64{int64validator.AtLeast(10), multipleOf(10)},
 			},
+			"ip_address_count": schema.Int64Attribute{
+				MarkdownDescription: "Number of public IP addresses of the interface, at most `max_ipv4_per_nic` of " +
+					"the location (see `vcp_locations`). One if not specified. More than one needs a location " +
+					"that reports `multiple_ips`.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.Int64{int64validator.AtLeast(1)},
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			},
 			"ip_address": schema.StringAttribute{
-				MarkdownDescription: "Public IP address (computed).",
+				MarkdownDescription: "Public IP address, the first of `ip_addresses` (computed).",
 				Computed:            true,
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"ip_addresses": schema.ListAttribute{
+				MarkdownDescription: "Every public IP address of the interface, the first one equal to `ip_address` (computed).",
+				Computed:            true,
+				ElementType:         types.StringType,
+				PlanModifiers:       []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
 			"mac": schema.StringAttribute{
 				MarkdownDescription: "MAC address (computed).",
@@ -128,9 +148,11 @@ func (r *publicInterfaceResource) Create(ctx context.Context, req resource.Creat
 	before, snapErr := r.client.GetServerNICs(ctx, serverID)
 
 	bandwidth := int(plan.BandwidthMbps.ValueInt64())
-	nic, err := r.client.CreateServerNICAndWait(ctx, serverID, &entities.CreateNICRequest{
-		BandwidthMbps: bandwidth,
-	})
+	createReq := &entities.CreateNICRequest{BandwidthMbps: bandwidth}
+	if !plan.IPAddressCount.IsNull() && !plan.IPAddressCount.IsUnknown() {
+		createReq.IPAddressCount = int(plan.IPAddressCount.ValueInt64())
+	}
+	nic, err := r.client.CreateServerNICAndWait(ctx, serverID, createReq)
 	if err != nil {
 		resp.Diagnostics.AddError("Error Creating Server Public Interface",
 			fmt.Sprintf("Could not create public interface on server %s: %s", serverID, err.Error()))
@@ -190,6 +212,23 @@ func (r *publicInterfaceResource) Read(ctx context.Context, req resource.ReadReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, mapNIC(serverID, nic))...)
 }
 
+// ModifyPlan leaves ip_addresses to the apply when ip_address_count changes:
+// the platform picks the addresses it adds.
+func (r *publicInterfaceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// Null plan = destroy; null state = create.
+	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
+		return
+	}
+
+	var plan, state publicInterfaceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || plan.IPAddressCount.Equal(state.IPAddressCount) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("ip_addresses"), types.ListUnknown(types.StringType))...)
+}
+
 func (r *publicInterfaceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state publicInterfaceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -201,22 +240,28 @@ func (r *publicInterfaceResource) Update(ctx context.Context, req resource.Updat
 	serverID := state.ServerID.ValueString()
 	nicID := int(state.ID.ValueInt64())
 
+	updateReq := &entities.UpdateNICRequest{}
 	if !plan.BandwidthMbps.Equal(state.BandwidthMbps) {
-		defer locks.Server(serverID)()
-		nic, err := r.client.UpdateServerNICAndWait(ctx, serverID, nicID, &entities.UpdateNICRequest{
-			BandwidthMbps: int(plan.BandwidthMbps.ValueInt64()),
-		})
-		if err != nil {
-			resp.Diagnostics.AddError("Error Updating Server Public Interface",
-				fmt.Sprintf("Could not update bandwidth of NIC %d on server %s: %s", nicID, serverID, err.Error()))
-			return
-		}
-		resp.Diagnostics.Append(resp.State.Set(ctx, mapNIC(serverID, nic))...)
+		updateReq.BandwidthMbps = int(plan.BandwidthMbps.ValueInt64())
+	}
+	if !plan.IPAddressCount.IsUnknown() && !plan.IPAddressCount.IsNull() && !plan.IPAddressCount.Equal(state.IPAddressCount) {
+		updateReq.IPAddressCount = int(plan.IPAddressCount.ValueInt64())
+	}
+
+	if updateReq.BandwidthMbps == 0 && updateReq.IPAddressCount == 0 {
+		// Nothing changed — keep prior state.
+		resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 		return
 	}
 
-	// Nothing changed — keep prior state.
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	defer locks.Server(serverID)()
+	nic, err := r.client.UpdateServerNICAndWait(ctx, serverID, nicID, updateReq)
+	if err != nil {
+		resp.Diagnostics.AddError("Error Updating Server Public Interface",
+			fmt.Sprintf("Could not update NIC %d on server %s: %s", nicID, serverID, err.Error()))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, mapNIC(serverID, nic))...)
 }
 
 func (r *publicInterfaceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -267,15 +312,27 @@ func (r *publicInterfaceResource) ImportState(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), int64(nicID))...)
 }
 
-// mapNIC transfers the API NIC fields into the resource model.
+// mapNIC transfers the API NIC fields into the resource model. A platform
+// released before the interface could hold several addresses leaves
+// ip_addresses out; its interface holds the one address in ip_address.
 func mapNIC(serverID string, nic *entities.NIC) publicInterfaceModel {
+	addresses := nic.IPAddresses
+	if len(addresses) == 0 && nic.IPAddress != "" {
+		addresses = []string{nic.IPAddress}
+	}
+	values := make([]attr.Value, len(addresses))
+	for i, address := range addresses {
+		values[i] = types.StringValue(address)
+	}
 	return publicInterfaceModel{
-		ID:            types.Int64Value(int64(nic.ID)),
-		ServerID:      types.StringValue(serverID),
-		BandwidthMbps: types.Int64Value(int64(nic.BandwidthMbps)),
-		IPAddress:     types.StringValue(nic.IPAddress),
-		MAC:           types.StringValue(nic.MAC),
-		Mask:          types.Int64Value(int64(nic.Mask)),
-		Gateway:       types.StringValue(nic.Gateway),
+		ID:             types.Int64Value(int64(nic.ID)),
+		ServerID:       types.StringValue(serverID),
+		BandwidthMbps:  types.Int64Value(int64(nic.BandwidthMbps)),
+		IPAddressCount: types.Int64Value(int64(len(addresses))),
+		IPAddress:      types.StringValue(nic.IPAddress),
+		IPAddresses:    types.ListValueMust(types.StringType, values),
+		MAC:            types.StringValue(nic.MAC),
+		Mask:           types.Int64Value(int64(nic.Mask)),
+		Gateway:        types.StringValue(nic.Gateway),
 	}
 }
