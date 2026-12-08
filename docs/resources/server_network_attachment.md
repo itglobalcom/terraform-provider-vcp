@@ -3,12 +3,15 @@
 page_title: "vcp_server_network_attachment Resource - vcp"
 subcategory: ""
 description: |-
-  Attaches a server to an isolated network. All fields force a new resource (the API recreates the NIC when the network or IP changes).
+  Attaches a server to a network of the project: an isolated network (vcp_network) or a public network issued from the location pool (vcp_public_network). The interface gets one address, or several with ip_addresses.
+  ~> Changing server_id, network_id or ip_address replaces the interface. A change of ip_addresses is applied in place where the location reports multiple_ips (see vcp_locations) and replaces the interface elsewhere.
 ---
 
 # vcp_server_network_attachment (Resource)
 
-Attaches a server to an isolated network. All fields force a new resource (the API recreates the NIC when the network or IP changes).
+Attaches a server to a network of the project: an isolated network (`vcp_network`) or a public network issued from the location pool (`vcp_public_network`). The interface gets one address, or several with `ip_addresses`.
+
+~> Changing `server_id`, `network_id` or `ip_address` replaces the interface. A change of `ip_addresses` is applied in place where the location reports `multiple_ips` (see `vcp_locations`) and replaces the interface elsewhere.
 
 ## Example Usage
 
@@ -27,12 +30,15 @@ resource "vcp_server_network_attachment" "example" {
 
 ### Required
 
-- `network_id` (String) ID of the isolated network. Changing this forces a new resource.
+- `network_id` (String) ID of the isolated network or of the public network of the project. Changing this forces a new resource.
 - `server_id` (String) ID of the server. Changing this forces a new resource.
 
 ### Optional
 
-- `ip_address` (String) IP address on the network. Auto-assigned if not specified. Changing this forces a new resource.
+- `ip_address` (String) IP address on the network; with `ip_addresses`, the first of them. Auto-assigned if neither is specified. Conflicts with `ip_addresses`. Changing this forces a new resource.
+- `ip_addresses` (List of String) Every IP address of the interface on the network, the first one equal to `ip_address`. Set it to give the interface several addresses — at most `max_ipv4_per_nic` of the location (see `vcp_locations`). With neither this nor `ip_address` set, the platform assigns one address. Conflicts with `ip_address`.
+
+~> A change is applied in place only where the location reports `multiple_ips`; elsewhere it replaces the interface.
 
 ### Read-Only
 

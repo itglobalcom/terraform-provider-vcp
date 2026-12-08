@@ -50,10 +50,11 @@ type serverVolumeModel struct {
 }
 
 type serverNICDataModel struct {
-	ID        types.Int64  `tfsdk:"id"`
-	NetworkID types.String `tfsdk:"network_id"`
-	IPAddress types.String `tfsdk:"ip_address"`
-	MAC       types.String `tfsdk:"mac"`
+	ID          types.Int64  `tfsdk:"id"`
+	NetworkID   types.String `tfsdk:"network_id"`
+	IPAddress   types.String `tfsdk:"ip_address"`
+	IPAddresses types.List   `tfsdk:"ip_addresses"`
+	MAC         types.String `tfsdk:"mac"`
 }
 
 func mapServerToDataModel(server *entities.Server) serverDataModel {
@@ -86,10 +87,11 @@ func mapServerToDataModel(server *entities.Server) serverDataModel {
 
 	for _, nic := range server.NICs {
 		model.NICs = append(model.NICs, serverNICDataModel{
-			ID:        types.Int64Value(int64(nic.ID)),
-			NetworkID: types.StringValue(nic.NetworkID),
-			IPAddress: types.StringValue(nic.IPAddress),
-			MAC:       types.StringValue(nic.MAC),
+			ID:          types.Int64Value(int64(nic.ID)),
+			NetworkID:   types.StringValue(nic.NetworkID),
+			IPAddress:   types.StringValue(nic.IPAddress),
+			IPAddresses: stringsToList(nic.IPAddresses),
+			MAC:         types.StringValue(nic.MAC),
 		})
 	}
 
@@ -104,6 +106,15 @@ func stringsToTagSet(values []string) types.Set {
 		elements = append(elements, types.StringValue(v))
 	}
 	return types.SetValueMust(types.StringType, elements)
+}
+
+// stringsToList converts a string slice to a list value (empty list for nil).
+func stringsToList(values []string) types.List {
+	elements := make([]attr.Value, 0, len(values))
+	for _, v := range values {
+		elements = append(elements, types.StringValue(v))
+	}
+	return types.ListValueMust(types.StringType, elements)
 }
 
 // serverDataAttributes is the shared attribute set of the singular and plural
@@ -153,8 +164,13 @@ func serverDataAttributes(idRequired bool) map[string]schema.Attribute {
 				Attributes: map[string]schema.Attribute{
 					"id":         schema.Int64Attribute{Computed: true, MarkdownDescription: "NIC ID."},
 					"network_id": schema.StringAttribute{Computed: true, MarkdownDescription: "Connected network ID."},
-					"ip_address": schema.StringAttribute{Computed: true, MarkdownDescription: "IP address."},
-					"mac":        schema.StringAttribute{Computed: true, MarkdownDescription: "MAC address."},
+					"ip_address": schema.StringAttribute{Computed: true, MarkdownDescription: "IP address, the first of `ip_addresses`."},
+					"ip_addresses": schema.ListAttribute{
+						Computed:            true,
+						ElementType:         types.StringType,
+						MarkdownDescription: "Every IP address of the interface, the first one equal to `ip_address`. Empty where the platform does not report the list.",
+					},
+					"mac": schema.StringAttribute{Computed: true, MarkdownDescription: "MAC address."},
 				},
 			},
 		},
