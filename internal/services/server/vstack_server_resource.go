@@ -59,8 +59,9 @@ func (r *ServerResource) Schema(ctx context.Context, req resource.SchemaRequest,
 			"accepts — declare anything else and the plan says so. Once the clone exists it is an ordinary " +
 			"server: add `cpu`, `ram_mb`, `volumes` and the rest to the same resource and the next apply " +
 			"changes them in place.\n\n" +
-			"~> **Power the source off before the apply.** The platform clones only a stopped server, and only " +
-			"on a location and an OS image that allow cloning; a clone of a clone is refused.\n\n" +
+			"~> **Power the source off before the apply.** The platform clones only a stopped server, only in a " +
+			"location that supports cloning, and only a server created from an OS image; a clone of a clone " +
+			"is refused.\n\n" +
 			"~> **While a clone lives, its source is restricted:** the source cannot be deleted, rolled back to " +
 			"a snapshot taken before the clone, lose a volume it had when the clone was made, or be restored " +
 			"from a backup in place (restoring next to it works). Delete the clones first; a clone that " +

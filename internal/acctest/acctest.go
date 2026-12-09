@@ -49,8 +49,8 @@ func PreCheckServer(t *testing.T) {
 
 // PreCheckServerClone checks everything PreCheck requires and skips the test
 // unless VCP_CLONE_LOCATION_ID and VCP_CLONE_IMAGE_ID are set: cloning needs a
-// location whose cluster allows it and an OS image marked for cloning, which a
-// stand may not have, so the clone tests are opt-in.
+// location that supports it, with any OS image available there, which a stand
+// may not have, so the clone tests are opt-in.
 func PreCheckServerClone(t *testing.T) {
 	PreCheck(t)
 
